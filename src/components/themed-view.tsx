@@ -11,6 +11,24 @@ export type ThemedViewProps = ViewProps & {
 
 export function ThemedView({ style, lightColor, darkColor, type, ...otherProps }: ThemedViewProps) {
   const theme = useTheme();
+  const backgroundColor = type ? theme[themeColorMap[type]] : theme.background;
 
-  return <View style={[{ backgroundColor: theme[type ?? 'background'] }, style]} {...otherProps} />;
+  return <View style={[{ backgroundColor }, style]} {...otherProps} />;
 }
+
+const themeColorMap: Record<ThemeColor, keyof typeof import('@/constants/theme').Colors> = {
+  background: 'background',
+  surface: 'surface',
+  surfaceLight: 'surfaceLight',
+  primary: 'primary',
+  text: 'text',
+  muted: 'muted',
+  border: 'border',
+  success: 'success',
+  white: 'white',
+  backgroundElement: 'surface',
+  backgroundSelected: 'surfaceLight',
+  textSecondary: 'muted',
+  onPrimary: 'background',
+  accent: 'primary',
+};

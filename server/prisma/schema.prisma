@@ -1,0 +1,171 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoomVisibility {
+  PRIVATE
+  PUBLIC
+}
+
+enum RoomStatus {
+  WAITING
+  IN_PROGRESS
+  CLOSED
+}
+
+enum MatchStatus {
+  ACTIVE
+  COMPLETED
+  ABANDONED
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  email        String    @unique
+  username     String    @unique
+  passwordHash String
+  displayName  String
+  avatarUrl    String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  lastSeenAt   DateTime?
+  deletedAt    DateTime?
+
+  hostedRooms         Room[]         @relation("RoomHost")
+  roomMemberships     RoomPlayer[]
+  matchParticipations MatchPlayer[]
+  wonMatches          Match[]        @relation("MatchWinner")
+  events              MatchEvent[]   @relation("EventActor")
+  refreshTokens       RefreshToken[]
+
+  @@index([createdAt])
+  @@index([deletedAt])
+}
+
+model Game {
+  id         String   @id @default(uuid()) @db.Uuid
+  slug       String   @unique
+  name       String
+  minPlayers Int
+  maxPlayers Int
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+
+  rooms   Room[]
+  matches Match[]
+}
+
+model Room {
+  id         String         @id @default(uuid()) @db.Uuid
+  code       String         @unique @db.VarChar(8)
+  gameId     String         @db.Uuid
+  hostId     String         @db.Uuid
+  visibility RoomVisibility @default(PRIVATE)
+  status     RoomStatus     @default(WAITING)
+  maxPlayers Int
+  settings   Json?
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+  closedAt   DateTime?
+
+  game    Game         @relation(fields: [gameId], references: [id])
+  host    User         @relation("RoomHost", fields: [hostId], references: [id])
+  players RoomPlayer[]
+  matches Match[]
+
+  @@index([gameId, status, visibility])
+  @@index([hostId])
+}
+
+model RoomPlayer {
+  id       String    @id @default(uuid()) @db.Uuid
+  roomId   String    @db.Uuid
+  userId   String    @db.Uuid
+  seat     Int
+  isReady  Boolean   @default(false)
+  joinedAt DateTime  @default(now())
+  leftAt   DateTime?
+
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([roomId, userId])
+  @@index([roomId, leftAt])
+}
+
+model Match {
+  id           String      @id @default(uuid()) @db.Uuid
+  roomId       String      @db.Uuid
+  gameId       String      @db.Uuid
+  status       MatchStatus @default(ACTIVE)
+  startedAt    DateTime    @default(now())
+  endedAt      DateTime?
+  winnerId     String?     @db.Uuid
+  currentState Json?
+  finalState   Json?
+
+  room   Room  @relation(fields: [roomId], references: [id])
+  game   Game  @relation(fields: [gameId], references: [id])
+  winner User? @relation("MatchWinner", fields: [winnerId], references: [id])
+
+  players MatchPlayer[]
+  events  MatchEvent[]
+
+  @@index([roomId, startedAt])
+  @@index([gameId, status])
+  @@index([winnerId])
+}
+
+model MatchPlayer {
+  id        String   @id @default(uuid()) @db.Uuid
+  matchId   String   @db.Uuid
+  userId    String   @db.Uuid
+  seat      Int
+  score     Int      @default(0)
+  placement Int?
+  isWinner  Boolean  @default(false)
+  joinedAt  DateTime @default(now())
+
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id])
+
+  @@unique([matchId, userId])
+  @@unique([matchId, seat])
+  @@index([userId, joinedAt])
+}
+
+model MatchEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  matchId   String   @db.Uuid
+  actorId   String?  @db.Uuid
+  sequence  Int
+  type      String
+  payload   Json
+  createdAt DateTime @default(now())
+
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  actor User? @relation("EventActor", fields: [actorId], references: [id])
+
+  @@unique([matchId, sequence])
+  @@index([matchId, createdAt])
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  tokenHash String    @unique
+  familyId  String    @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([familyId, revokedAt])
+}
